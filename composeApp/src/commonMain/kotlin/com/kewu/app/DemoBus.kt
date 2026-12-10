@@ -244,9 +244,9 @@ object DemoBus {
     private fun syncRepos() {
         DemoOverride.courses?.let { CourseRepo.seed(it) }
         DemoOverride.assignments?.let { list ->
-            AssignmentRepo.seed(list.map { a ->
-                AssignmentRepo.Item(a, DemoOverride.submissionsByAssignment[a.id]?.firstOrNull())
-            })
+            // mine 一律置 null = 学生"新作业待完成"。不能拿 submissionsByAssignment 里别人的提交当我的：
+            // 那是重点学生的示例提交（多为 REVIEWED），会被误判成"已完成"，M2-04 新作业场景就穿帮了。
+            AssignmentRepo.seed(list.map { a -> AssignmentRepo.Item(a, null) })
         }
     }
 

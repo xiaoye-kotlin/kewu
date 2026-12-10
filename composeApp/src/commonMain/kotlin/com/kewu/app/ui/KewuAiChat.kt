@@ -1070,6 +1070,25 @@ internal fun KewuAiChatScreen(
         onSend(t, q)
     }
 
+    // ── 演示导演（2026-12-10）：学生端助教页逐字打字 + 自动发送（M2-03） ──
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.typing.collect { req ->
+            if (req.target == "chat" || req.target.isBlank() || req.target == "assistant" || req.target == "student") {
+                input = ""
+                val stepMs = (1000L / req.cps).coerceIn(16L, 1000L)
+                for (ch in req.text) { input += ch; delay(stepMs) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.actions.collect { act ->
+            when (act.name) {
+                "chat_send", "send" -> send()
+                "chat_clear" -> { input = ""; quote = null }
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.positionInWindow() }) {
         Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(cs.surface))
         Column(Modifier.fillMaxSize()) {

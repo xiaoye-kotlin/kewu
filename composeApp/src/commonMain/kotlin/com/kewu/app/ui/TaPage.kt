@@ -486,6 +486,26 @@ fun TaPage(onNavHide: (Boolean) -> Unit, onGoToTab: (Int) -> Unit) {
         }
     }
 
+    // ── 演示导演（2026-12-10）：学生端助教页逐字打字 + 自动发送（M2-03） ──
+    // 注意：学生端助教 tab 用的是 TaPage，不是 KewuAiChatScreen；订阅必须挂在这里才生效。
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.typing.collect { req ->
+            if (req.target == "chat" || req.target.isBlank() || req.target == "assistant" || req.target == "student") {
+                input = ""
+                val stepMs = (1000L / req.cps).coerceIn(16L, 1000L)
+                for (ch in req.text) { input += ch; delay(stepMs) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.actions.collect { act ->
+            when (act.name) {
+                "chat_send", "send" -> doSend(input)
+                "chat_clear" -> { input = ""; quotePreview = null }
+            }
+        }
+    }
+
     /** 录音结束：取消则丢弃；太短丢弃；否则上屏（识别中）并交给 SIS。 */
     fun finishVoice(send: Boolean) {
         if (finishingVoice) return
