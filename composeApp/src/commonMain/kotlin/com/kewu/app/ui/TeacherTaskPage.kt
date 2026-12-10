@@ -1095,6 +1095,22 @@ private fun ReviewSubmissionScreen(
         outerScope.launch {
             snackbar.toast(if (action == "return") "已打回，学生将收到修改意见" else "批阅完成")
         }
+        // ★ 演示导演模式：假提交在服务器上不存在，绝不能调真实提交接口（会冒"提交记录不存在"穿帮）。
+        //   只更新本地伪造数据 + 反馈，画面照常打分/评语/自动返回。
+        if (com.kewu.app.DemoOverride.enabled) {
+            com.kewu.app.DemoOverride.submissionsByAssignment.forEach { (aid, list) ->
+                val updated = list.map { s ->
+                    if (s.id == submissionId) s.copy(
+                        status = if (action == "return") "RETURNED" else "REVIEWED",
+                        score = score, comment = c, reviewer = reviewer,
+                        reviewedAt = "2026-12-10 18:00",
+                    ) else s
+                }
+                com.kewu.app.DemoOverride.submissionsByAssignment[aid] = updated
+            }
+            onBack()
+            return
+        }
         outerScope.launch {
             val err = KewuApi.reviewSubmission(
                 submissionId, score, c, reviewer, action,
