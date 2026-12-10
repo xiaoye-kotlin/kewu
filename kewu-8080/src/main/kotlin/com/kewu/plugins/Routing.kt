@@ -183,7 +183,10 @@ fun Application.configureRouting() {
         post("/api/demo/set") {
             val body = call.receiveText()
             val ok = DemoQueue.set(body)
-            call.respond(mapOf("ok" to ok, "message" to if (ok) "demo command queued" else "invalid body"))
+            // 修复：原来 respond(mapOf("ok" to Boolean, "message" to String)) 混合类型 map
+            // 让 kotlinx 序列化无法推断元素类型 → 500（指令其实已入队，但响应炸了）。
+            // 改成纯文本 JSON 字符串，稳定 200。
+            call.respondText("{\"ok\":$ok,\"message\":\"${if (ok) "demo command queued" else "invalid body"}\"}")
         }
         get("/api/demo/clear") {
             DemoQueue.clear()

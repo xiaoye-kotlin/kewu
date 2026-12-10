@@ -495,11 +495,12 @@ fun TeacherAssistantPage(onNavHide: (Boolean) -> Unit = {}) {
                 // 其它问题给一段稳妥的演示回答，逐字吐出避免空流式（此处不能调 answer：它是本函数之后定义的局部函数）
                 "· 已结合当前班级的学情数据为你分析：$q\n· 建议优先关注薄弱知识点与待批阅作业，课堂上多留意签到异常的同学。"
             }
-            val acc = StringBuilder()
+            // ★ 修复流式重复滚雪球：askStream 的 emit 参数是「增量片段」，它内部自己累积 acc。
+            //   之前 emit(acc.toString()) 传全文 → askStream 再把全文 append 一遍 → 文本指数级变长，
+            //   deliver() 用正式 reply 替换时又突然变短。这里必须只 emit 当前这一个字符。
             for (ch in text) {
-                acc.append(ch)
-                emit(acc.toString())
-                kotlinx.coroutines.delay(22L)
+                emit(ch.toString())
+                kotlinx.coroutines.delay(28L)
             }
             return text.lines().filter { it.isNotBlank() }.map { TaBlock.Text(it.trim()) }
         }

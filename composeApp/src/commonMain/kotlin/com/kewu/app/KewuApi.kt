@@ -1498,6 +1498,13 @@ object KewuApi {
 
     /** 提交详情（含历史版本）。失败返回 null。 */
     suspend fun getSubmission(id: String): SubmissionInfo? = try {
+        // ★ 演示导演：假提交只存在 DemoOverride 里，服务器没有这条记录。
+        //   M1-01 之前因未拦截，批阅页一直是"未找到该提交"，填分/评语动画完全拍不到。
+        if (DemoOverride.enabled) {
+            DemoOverride.submissionsByAssignment.values.firstNotNullOfOrNull { list ->
+                list.firstOrNull { it.id == id }
+            }?.let { return it }
+        }
         val el = getJson("$BASE_URL/api/submissions/${pathSegment(id)}")
         parseSubmission(el.dataObjectOrNull("data") ?: return null)
     } catch (e: CancellationException) { throw e }

@@ -175,6 +175,8 @@ object DemoBus {
                 if (user.isNotBlank()) kvSet("kewu_account", user)
                 if (pwd.isNotBlank()) kvSet("kewu_pwd", pwd)
                 kvSet("kewu_logged", "1")
+                // 演示录制：标记通知权限"已问过"，避免登录后弹"是否允许发送通知"挡住画面
+                kvSet("kewu_notif_asked", "1")
                 _loginReq.tryEmit(LoginReq(true, role))
                 humanPause(700)
             }
