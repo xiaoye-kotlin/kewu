@@ -33,8 +33,8 @@ object DemoQueue {
         if (root["steps"] !is kotlinx.serialization.json.JsonArray) return false
         val device = (root["device"] as? kotlinx.serialization.json.JsonPrimitive)?.content
             ?.lowercase() ?: "all"
-        // all = 同时投递给 ios 和 android；否则只给指定设备
-        val targets = if (device == "all") listOf("ios", "android") else listOf(device)
+        // all = 同时投递给三端；否则只给指定设备。desktop 走同一套 commonMain 指令引擎。
+        val targets = if (device == "all") listOf("ios", "android", "desktop") else listOf(device)
         targets.forEach { queues[it] = Entry(body, id, false) }
         true
     }
