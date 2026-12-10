@@ -130,4 +130,11 @@ object AssignmentRepo {
         _failed.value = false
         fetchedAt = 0L
     }
+
+    /** 演示模式：直接注入伪造的「作业 + 我的提交」列表（页面零改动即可显示）。 */
+    fun seed(list: List<Item>) {
+        _items.value = list
+        _failed.value = false
+        fetchedAt = Long.MAX_VALUE // 阻止随后 refresh 覆盖伪造数据
+    }
 }

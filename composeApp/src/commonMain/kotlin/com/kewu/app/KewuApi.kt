@@ -872,6 +872,7 @@ object KewuApi {
      * + 老师名下教学班的课程。拿不到返回 null。
      */
     suspend fun myCourses(force: Boolean = false): List<CourseInfo>? {
+        if (DemoOverride.enabled) DemoOverride.courses?.let { return it }
         val err = me(force)
         val bound = currentUser?.courses
         if (err != null && bound == null) return null
@@ -925,6 +926,7 @@ object KewuApi {
 
     /** 作业列表（无需 token）。失败返回 null（调用方降级 mock）。 */
     suspend fun getAssignments(courseId: String? = null): List<AssignmentInfo>? = try {
+        if (DemoOverride.enabled) DemoOverride.assignments?.let { return it }
         val suffix = courseId?.let {
             URLBuilder("$BASE_URL/api/assignments").apply {
                 parameters.append("courseId", it)
@@ -946,6 +948,7 @@ object KewuApi {
 
     /** 作业详情（无需 token）。 */
     suspend fun getAssignment(id: String): AssignmentInfo? = try {
+        if (DemoOverride.enabled) DemoOverride.assignmentsById[id]?.let { return it }
         val el = getJson("$BASE_URL/api/assignments/${pathSegment(id)}")
         val wrap = el.dataObjectOrNull("data") ?: return null
         // ★ 2026-10-26：详情接口实际返回 data = { assignment: {...}, stats: {...} }，旧代码直接从 data 取字段，
@@ -1223,6 +1226,7 @@ object KewuApi {
 
     /** 某门课的全部课堂录音会话（失败 null；真空列表 emptyList）。新增字段全部兼容旧后端。 */
     suspend fun getClassRecordings(courseId: String): List<ClassRecordingInfo>? = try {
+        if (DemoOverride.enabled) DemoOverride.classRecordings?.let { return it }
         val el = getJson("$BASE_URL/api/courses/${pathSegment(courseId)}/class-recordings")
         el.dataArrayOrEmpty("data").mapNotNull { it as? JsonObject }.map { o ->
             ClassRecordingInfo(
@@ -1259,7 +1263,9 @@ object KewuApi {
     } catch (e: CancellationException) { throw e }
     catch (_: Exception) { null }
 
-    suspend fun getSessionRecordings(sessionId: String): Result<List<SessionRecordingInfo>> = try {        val el = getJson("$BASE_URL/api/class-recordings/${pathSegment(sessionId)}/recordings", auth = true)
+    suspend fun getSessionRecordings(sessionId: String): Result<List<SessionRecordingInfo>> = try {
+        if (DemoOverride.enabled) DemoOverride.sessionRecordings?.let { return Result.success(it) }
+        val el = getJson("$BASE_URL/api/class-recordings/${pathSegment(sessionId)}/recordings", auth = true)
         el.asDataOrThrow()
         Result.success(el.dataArrayOrEmpty("data").mapNotNull { it as? JsonObject }.map { o ->
             SessionRecordingInfo(
@@ -1484,6 +1490,7 @@ object KewuApi {
 
     /** 全部提交（老师看）。失败返回 null。 */
     suspend fun getSubmissions(id: String): List<SubmissionInfo>? = try {
+        if (DemoOverride.enabled) DemoOverride.submissionsByAssignment[id]?.let { return it }
         val el = getJson("$BASE_URL/api/assignments/${pathSegment(id)}/submissions")
         el.dataArrayOrEmpty("data").mapNotNull { it as? JsonObject }.map(::parseSubmission)
     } catch (e: CancellationException) { throw e }
@@ -1764,6 +1771,7 @@ object KewuApi {
     } catch (e: CancellationException) { throw e } catch (e: ApiException) { e.message } catch (_: Exception) { "网络异常，请稍后重试" }
 
     suspend fun getAttendanceRecords(id: String): List<AttendanceRecord>? = try {
+        if (DemoOverride.enabled) DemoOverride.attendanceRecords?.let { return it }
         val data = getJson("$BASE_URL/api/attendance/${pathSegment(id)}/records").asDataOrThrow()
         (data as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseAttendanceRecord) }
     } catch (e: CancellationException) { throw e }
@@ -1781,6 +1789,7 @@ object KewuApi {
     } catch (e: CancellationException) { throw e } catch (e: ApiException) { e.message } catch (_: Exception) { "网络异常，请稍后重试" }
 
     suspend fun getAttendanceStats(id: String): AttendanceStats? = try {
+        if (DemoOverride.enabled) DemoOverride.attendanceStats?.let { return it }
         val o = getJson("$BASE_URL/api/attendance/${pathSegment(id)}/stats").asDataOrThrow() as? JsonObject ?: return null
         AttendanceStats(o["expected"].int(), o["checked"].int(), o["late"].int(), o["absent"].int(), o["checkRate"].num(), o["avgSeconds"].num())
     } catch (e: CancellationException) { throw e }
@@ -1793,6 +1802,7 @@ object KewuApi {
     catch (_: Exception) { null }
 
     suspend fun getAttendanceRealtime(id: String): AttendanceRealtime? = try {
+        if (DemoOverride.enabled) DemoOverride.attendanceRealtime?.let { return it }
         val o = getJson("$BASE_URL/api/attendance/${pathSegment(id)}/realtime").asDataOrThrow() as? JsonObject ?: return null
         AttendanceRealtime(o["expected"].int(), o["checked"].int(), o["checkRate"].num(), o["elapsedSeconds"].int().toLong(), (o["latest"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseAttendanceRealtimeItem) })
     } catch (e: CancellationException) { throw e }
@@ -1991,6 +2001,7 @@ object KewuApi {
 
     /** 同一课堂会话里正在录音的设备（雷达点）。失败返回 null。 */
     suspend fun getRecordingDevices(sessionId: String): List<RecordingDevice>? = try {
+        if (DemoOverride.enabled) DemoOverride.recordingDevices?.let { return it }
         val resp = client.get(queryUrl("$OBS_URL/api/teacher/recording/devices", "sessionId", sessionId))
         if (resp.status.value !in 200..299) null
         else {
@@ -2068,6 +2079,7 @@ object KewuApi {
 
     /** 我教了哪些班哪些课（班数/学生数/课程数概览 + 班级列表）。失败返回 null。 */
     suspend fun getTeacherClasses(teacherId: String = teacherId()): TeacherOverview? = try {
+        if (DemoOverride.enabled) DemoOverride.teacherOverview?.let { return it }
         val el = getJson(queryUrl("$BASE_URL/api/teacher/classes", "teacherId", teacherId))
         val o = el.asDataOrThrow() as? JsonObject
             ?: throw ApiException("服务器响应异常，请稍后重试")
@@ -2084,6 +2096,7 @@ object KewuApi {
 
     /** 班级学生名单。失败返回 null。 */
     suspend fun getClassStudents(classId: String): List<ClassStudent>? = try {
+        if (DemoOverride.enabled) DemoOverride.classStudents?.let { return it }
         val el = getJson("$BASE_URL/api/teacher/classes/${pathSegment(classId)}/students")
         el.dataArrayOrEmpty("data").mapNotNull { it as? JsonObject }
             .map { ClassStudent(it["studentId"].str(), it["name"].str(), it["studentNo"].str()) }
@@ -2092,6 +2105,7 @@ object KewuApi {
 
     /** 班级通讯录（老师，需 token 且必须是该班老师）。失败返回 (null, 原因)。 */
     suspend fun getClassContacts(classId: String): Pair<List<StudentContact>?, String?> = try {
+        if (DemoOverride.enabled) DemoOverride.classContacts?.let { return it to null }
         val el = getJson("$BASE_URL/api/teacher/classes/${pathSegment(classId)}/contacts", auth = true)
         el.asDataOrThrow()
         el.dataArrayOrEmpty("data").mapNotNull { it as? JsonObject }.map {
@@ -2127,6 +2141,7 @@ object KewuApi {
 
     /** 控制台聚合：教师端首屏一次拿全（今日课程 + 待批阅红点 + 今日签到率）。失败返回 null。 */
     suspend fun getTeacherConsole(teacherId: String = teacherId()): TeacherConsole? = try {
+        if (DemoOverride.enabled) DemoOverride.teacherConsole?.let { return it }
         val el = getJson(queryUrl("$BASE_URL/api/teacher/console", "teacherId", teacherId))
         val o = el.asDataOrThrow() as? JsonObject
             ?: throw ApiException("服务器响应异常，请稍后重试")

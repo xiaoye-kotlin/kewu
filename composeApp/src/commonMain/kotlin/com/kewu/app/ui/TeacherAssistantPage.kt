@@ -477,6 +477,32 @@ fun TeacherAssistantPage(onNavHide: (Boolean) -> Unit = {}) {
 
     /** 真实 AI 回答：成功返回文本块列表；失败返回 null（调用方回退本地规则）。 */
     suspend fun aiAnswer(q: String, emit: (String) -> Unit = {}, images: List<String> = emptyList()): List<TaBlock>? {
+        // ── 演示导演（2026-12-10）：M2-02 纪要生成→问小悟→流式回答引用本节课 ──
+        // 演示模式下不走网络，直接从伪造的课堂纪要构造回答并逐字 emit，保证流式气泡稳定出现。
+        if (com.kewu.app.DemoOverride.enabled) {
+            val rec = com.kewu.app.DemoOverride.classRecordings?.firstOrNull()
+            val text = if (q.contains("本节") || q.contains("这节课") || q.contains("课堂") ||
+                q.contains("纪要") || q.contains("讲") || q.contains("录音")) {
+                buildString {
+                    append("· 本节课是《${rec?.courseId?.let { cid -> com.kewu.app.DemoOverride.courses?.firstOrNull { it.id == cid }?.name } ?: "计算机科学导论"}》，")
+                    append("已生成课堂纪要并关联 ${rec?.candidateCount ?: 47} 份学生录音。\n")
+                    append("· 重点讲了数组下标从 0 开始、字符串以 '\\0' 结尾两个知识点，")
+                    append("其中字符串结尾符是班级易错点，建议下节课开头再巩固一次。\n")
+                    append("· 课堂专注分析显示大多数同学全程认真，")
+                    append("少数同学在后半段有开小差片段，已标出时间区间，可在录音管理里回听。")
+                }
+            } else {
+                // 其它问题给一段稳妥的演示回答，逐字吐出避免空流式（此处不能调 answer：它是本函数之后定义的局部函数）
+                "· 已结合当前班级的学情数据为你分析：$q\n· 建议优先关注薄弱知识点与待批阅作业，课堂上多留意签到异常的同学。"
+            }
+            val acc = StringBuilder()
+            for (ch in text) {
+                acc.append(ch)
+                emit(acc.toString())
+                kotlinx.coroutines.delay(22L)
+            }
+            return text.lines().filter { it.isNotBlank() }.map { TaBlock.Text(it.trim()) }
+        }
         // 2026-10-26：流式——边生成边上屏
         val reply = AiClient.chatStream(
             listOf(
@@ -695,6 +721,25 @@ fun TeacherAssistantPage(onNavHide: (Boolean) -> Unit = {}) {
         quotePreview = null
         haptic(HapticKind.Light)
         ask(text, quoted)
+    }
+
+    // ── 演示导演（2026-12-10）：逐字打字 + 自动发送，录制端只需下发指令 ──
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.typing.collect { req ->
+            if (req.target == "chat" || req.target.isBlank() || req.target == "assistant") {
+                input = ""
+                val stepMs = (1000L / req.cps).coerceIn(16L, 1000L)
+                for (ch in req.text) { input += ch; delay(stepMs) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.actions.collect { act ->
+            when (act.name) {
+                "chat_send", "send" -> send()
+                "chat_clear" -> input = ""
+            }
+        }
     }
 
     /** 录音结束：取消则丢弃；太短丢弃；否则上屏（识别中）并交给 SIS。 */

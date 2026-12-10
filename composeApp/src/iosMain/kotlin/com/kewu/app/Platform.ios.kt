@@ -146,3 +146,7 @@ actual fun platformWriteFile(path: String, bytes: ByteArray): Boolean {
 actual fun platformDeleteFile(path: String) {
     platform.Foundation.NSFileManager.defaultManager.removeItemAtPath(path, error = null)
 }
+
+actual fun demoDevice(): String = "ios"
+
+actual annotation class KewuSynchronized()

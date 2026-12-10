@@ -69,4 +69,10 @@ object CourseRepo {
         _courses.value = null
         _loaded.value = false
     }
+
+    /** 演示模式：直接注入伪造课程列表（页面零改动即可显示）。 */
+    fun seed(list: List<CourseInfo>) {
+        _courses.value = list
+        _loaded.value = true
+    }
 }

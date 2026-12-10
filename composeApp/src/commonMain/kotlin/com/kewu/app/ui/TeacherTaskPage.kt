@@ -147,6 +147,35 @@ fun TeacherTaskPage(onNavHide: (Boolean) -> Unit = {}) {
     BackHandler(enabled = drill != TaskDrill.NONE) { drill = drill.parent() }
     LockTabSwipe(drill != TaskDrill.NONE)
 
+    // ── 演示导演（2026-12-10）：open/back 指令驱动下钻导航，录制端不用手戳 ──
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.openReq.collect { target ->
+            val aid = com.kewu.app.DemoOverride.assignmentsById.keys.firstOrNull()
+                ?: com.kewu.app.DemoOverride.assignments?.firstOrNull()?.id.orEmpty()
+            when (target) {
+                "work_detail", "grading_detail", "assignment_detail" ->
+                    if (aid.isNotBlank()) drill = TaskDrill.DETAIL(aid)
+                "student_work", "submission" -> {
+                    val sid = com.kewu.app.DemoOverride.submissionsByAssignment[aid]
+                        ?.firstOrNull()?.id.orEmpty()
+                    if (aid.isNotBlank() && sid.isNotBlank()) drill = TaskDrill.STUDENT(aid, sid)
+                }
+                "review", "grading" -> {
+                    val sid = com.kewu.app.DemoOverride.submissionsByAssignment[aid]
+                        ?.firstOrNull()?.id.orEmpty()
+                    if (sid.isNotBlank()) drill = TaskDrill.REVIEW(sid, back = TaskDrill.DETAIL(aid))
+                }
+                "pending_review" -> drill = TaskDrill.PENDING
+                "publish_assignment" -> drill = TaskDrill.PUBLISH("demo-cs-intro")
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.backReq.collect {
+            if (drill != TaskDrill.NONE) drill = drill.parent()
+        }
+    }
+
     var assignments by remember { mutableStateOf<List<AssignmentInfo>?>(null) }
     var courses by remember { mutableStateOf<List<CourseInfo>?>(null) }
     var courseFilter by remember { mutableStateOf<String?>(null) }
@@ -1075,6 +1104,36 @@ private fun ReviewSubmissionScreen(
             onSaved()
         }
         onBack()
+    }
+
+    // ── 演示导演（2026-12-10）：review_autofill = 等 AI 初评 → 逐字填分数+评语 → 自动提交返回 ──
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.actions.collect { act ->
+            if (act.name != "review_autofill" && act.name != "批改") return@collect
+            var tries = 0
+            while (loading && tries++ < 40) kotlinx.coroutines.delay(100)
+            var curAi = ai
+            if (curAi == null && submissionId.isNotBlank()) {
+                curAi = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        com.kewu.app.KewuApi.aiPrereview(submissionId)
+                    }
+                } catch (_: Exception) { null }
+                if (curAi != null) applyAi(curAi, assignmentTotal)
+            }
+            val targetScore = curAi?.let { fmtScore(it.suggestedScore) } ?: "82"
+            scoreText = ""
+            for (ch in targetScore) { scoreText += ch; kotlinx.coroutines.delay(150) }
+            kotlinx.coroutines.delay(500)
+            val targetComment = comment.ifBlank {
+                curAi?.let { composeReviewComment(it, assignmentTotal) }
+                    ?: "基础较扎实，数组部分掌握良好；字符串结尾符需再巩固，注意下标越界检查。"
+            }
+            comment = ""
+            for (ch in targetComment) { comment += ch; kotlinx.coroutines.delay(28) }
+            kotlinx.coroutines.delay(700)
+            submit("approve") // 内部校验 → 提示 → onBack 自动返回
+        }
     }
 
     Box(Modifier.fillMaxSize()) {

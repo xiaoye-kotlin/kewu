@@ -1,6 +1,8 @@
 package com.kewu.app
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -10,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kewu.app.ui.KewuTheme
 import com.kewu.app.ui.LoginScreen
 import com.kewu.app.ui.MainScreen
@@ -54,9 +58,20 @@ fun App() {
         // 决定进学生端还是教师端。
         var role by remember { mutableStateOf(currentRole()) }
         val snackbar = com.kewu.app.ui.LocalKewuSnackbar.current
+
+        // ★ 演示导演引擎（2026-12-10）：常驻轮询服务器指令，收到 login/logout 指令时切换根状态。
+        LaunchedEffect(Unit) { DemoBus.start() }
+        LaunchedEffect(Unit) {
+            DemoBus.loginReq.collect { req ->
+                loggedIn = req.login
+                if (req.login) role = req.role
+                DemoBus.runId // touch
+            }
+        }
         fun clearSession(keepAccount: Boolean) {
             // 退出登录：清自动登录标记 + 密码（主动退出时连账号一起清）+ token + 各账号相关的内存缓存。
             // 角色 kewu_role 保留：登录页角色选择会以上次角色为默认值，方便同账号快速重登。
+            DemoOverride.clear()
             kvSet("kewu_logged", "")
             if (!keepAccount) kvSet("kewu_account", "")
             kvSet("kewu_pwd", "")
@@ -117,12 +132,48 @@ fun App() {
                 //   「声音是有的，视频没出现，也没进入新界面，还是停留在选集界面」。
                 //   退出播放后 current 置空，自动回到下面的选集面板继续选集。
                 com.kewu.app.ui.BilibiliPlayerHost()
+                // 演示导演：屏幕中央提示（toast 指令），随指令显示一段讲解文字。
+                DemoBanner()
             }
         } else {
             LoginScreen(onLogin = {
                 role = currentRole()
                 loggedIn = true
             })
+            DemoBanner()
+        }
+    }
+}
+
+/** 演示导演中央提示：收到 toast/banner 指令时显示一段文字约 2.5 秒后淡出。 */
+@androidx.compose.runtime.Composable
+private fun DemoBanner() {
+    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        DemoBus.banner.collect { msg ->
+            text = msg
+            kotlinx.coroutines.delay(2_500)
+            text = ""
+        }
+    }
+    if (text.isNotBlank()) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize(),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                color = androidx.compose.ui.graphics.Color(0xDD0B1E4B),
+                shadowElevation = 12.dp,
+            ) {
+                androidx.compose.material3.Text(
+                    text,
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp),
+                )
+            }
         }
     }
 }

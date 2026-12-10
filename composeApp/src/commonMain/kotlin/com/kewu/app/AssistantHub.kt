@@ -58,13 +58,13 @@ object AssistantHub {
     //   用计数 Map 派生对外 Set，计数归零才移除。
     private val pendingCounts = mutableMapOf<String, Int>()
 
-    @Synchronized
+    @KewuSynchronized
     private fun pendingAdd(key: String) {
         pendingCounts[key] = (pendingCounts[key] ?: 0) + 1
         _pending.value = pendingCounts.keys.toSet()
     }
 
-    @Synchronized
+    @KewuSynchronized
     private fun pendingRemove(key: String) {
         val n = (pendingCounts[key] ?: 0) - 1
         if (n <= 0) pendingCounts.remove(key) else pendingCounts[key] = n

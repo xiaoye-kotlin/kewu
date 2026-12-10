@@ -134,3 +134,7 @@ actual fun platformWriteFile(path: String, bytes: ByteArray): Boolean = try {
 actual fun platformDeleteFile(path: String) {
     runCatching { java.io.File(path).delete() }
 }
+
+actual fun demoDevice(): String = "desktop"
+
+actual typealias KewuSynchronized = kotlin.jvm.Synchronized

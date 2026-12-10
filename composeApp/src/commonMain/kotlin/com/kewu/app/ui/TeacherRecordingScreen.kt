@@ -78,6 +78,15 @@ fun TeacherRecordingScreen(onBack: () -> Unit) {
         sessions = null
         sessions = KewuApi.getClassRecordings(c.courseId).orEmpty()
     }
+    // ── 演示导演（2026-12-10）：radar_detail / session_detail 自动打开第一节课（专注标签逐个浮现） ──
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.openReq.collect { target ->
+            if (target != "radar_detail" && target != "session_detail" && target != "class_detail") return@collect
+            var tries = 0
+            while (sessions == null && tries++ < 30) kotlinx.coroutines.delay(100)
+            sessions?.firstOrNull()?.let { openSession = it }
+        }
+    }
     DisposableEffect(Unit) { onDispose { AudioPlayback.stopIfPrefix("trec:") } }
     BackHandler(enabled = openSession == null) { onBack() }
 

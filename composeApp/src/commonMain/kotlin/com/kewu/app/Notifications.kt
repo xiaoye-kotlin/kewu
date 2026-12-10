@@ -1,4 +1,5 @@
 package com.kewu.app
+import kotlin.concurrent.Volatile
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

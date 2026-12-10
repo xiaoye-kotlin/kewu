@@ -52,6 +52,7 @@ import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
 import io.ktor.server.application.*
 import io.ktor.server.response.respond
+import io.ktor.server.request.receiveText
 import kotlinx.coroutines.launch
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.*
@@ -166,6 +167,27 @@ fun Application.configureRouting() {
         }
         get("/api/health") {
             call.respondText("ok")
+        }
+        // ── 演示导演指令通道（2026-12-10）：录制端写指令，App 轮询执行 ──
+        get("/api/demo/next") {
+            val device = call.request.queryParameters["device"] ?: "android"
+            val run = DemoQueue.next(device)
+            call.respond(run)
+        }
+        get("/api/demo/ack") {
+            val id = call.request.queryParameters["id"].orEmpty()
+            val device = call.request.queryParameters["device"] ?: "android"
+            DemoQueue.ack(id, device)
+            call.respondText("ok")
+        }
+        post("/api/demo/set") {
+            val body = call.receiveText()
+            val ok = DemoQueue.set(body)
+            call.respond(mapOf("ok" to ok, "message" to if (ok) "demo command queued" else "invalid body"))
+        }
+        get("/api/demo/clear") {
+            DemoQueue.clear()
+            call.respondText("cleared")
         }
         userRoutes(userService)
         courseRoutes(courseService)
