@@ -131,6 +131,26 @@ fun ClassNoteTutorScreen(
             // ★ B1（2026-11-05）：不先塞空串——拿到第一个字 streamText 才非 null，「正在思考」占位气泡才不出现
             scope.launch {
                 try {
+                    // ── 演示导演（M2-02）：不走网络，从本节 summary/transcript 构造引用式回答逐字吐出 ──
+                    if (com.kewu.app.DemoOverride.enabled) {
+                        val answer = buildString {
+                            append("· 这节课是《").append(courseName.ifBlank { "计算机科学导论" }).append("》，")
+                            append("我读了课堂纪要和转写，重点有两个：\n")
+                            append("· 一是数组下标从 0 开始、长度定义后不可变；二是 C 语言字符串以 '\\0' 结尾，")
+                            append("这是全班最容易错的地方，纪要里也标成了易错点。\n")
+                            append("· 你问的「").append(text).append("」就落在这两个知识点上，")
+                            append("建议先看纪要里的例题，再去错题本做两道同类的巩固一下。")
+                        }
+                        for (ch in answer) {
+                            streamText = (streamText ?: "") + ch
+                            kotlinx.coroutines.delay(26L)
+                        }
+                        msgs = msgs + AiChatMsg(answer, isUser = false, id = newChatId())
+                        streamText = null
+                        tutorSessions[sessionId] = msgs
+                        asking = false
+                        return@launch
+                    }
                     val system = buildSystemPrompt(courseName, teacherName, date, durationSec, summary, transcript,
                         question = (quote.orEmpty() + text))
                     // 多轮：最近 6 条，总长度压到 4000 字内；从最新往前取，保证本次问题一定在

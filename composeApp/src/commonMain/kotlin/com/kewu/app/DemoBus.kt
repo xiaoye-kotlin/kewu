@@ -207,6 +207,9 @@ object DemoBus {
             }
             "seed" -> {
                 val dataset = a["name"].orEmpty()
+                // 清掉上一次演示残留的教师上课会话 kv，保证 reload() 走「课堂状态 ON → OPEN 签到」
+                // 的演示注入路径，而不是拿旧 id 去请求真实后端。
+                kvSet("teacher_active_session", "")
                 DemoData.apply(dataset)
                 // 关键：伪造数据必须同步灌进各仓库缓存，否则学生端 TaskPage/CourseRepo 读到的是
                 // 旧缓存（refresh 有 maxAge 短路 + CourseRepo 已加载短路），新作业 / 新班级出不来。
@@ -243,7 +246,7 @@ object DemoBus {
      * 学生端首页 / 任务页读的是 CourseRepo / AssignmentRepo 的 StateFlow，
      * 这两个缓存都有「已加载就短路」逻辑，seed 后必须主动灌入，否则界面看不到假数据。
      */
-    private fun syncRepos() {
+    internal fun syncRepos() {
         DemoOverride.courses?.let { CourseRepo.seed(it) }
         DemoOverride.assignments?.let { list ->
             // mine 一律置 null = 学生"新作业待完成"。不能拿 submissionsByAssignment 里别人的提交当我的：

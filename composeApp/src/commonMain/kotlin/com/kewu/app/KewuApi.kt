@@ -893,6 +893,7 @@ object KewuApi {
 
     /** 课程详情（无需 token）。 */
     suspend fun getCourse(courseId: String): CourseInfo? = try {
+        if (DemoOverride.enabled) DemoOverride.courses?.firstOrNull { it.id == courseId }?.let { return it }
         val el = getJson("$BASE_URL/api/courses/${pathSegment(courseId)}")
         val data = el.dataObjectOrNull("data") ?: return null
         CourseInfo(data["id"].str(), data["name"].str(), data["description"].str(), data["teacher"].str())
@@ -1741,12 +1742,18 @@ object KewuApi {
     } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
     suspend fun getAttendances(courseId: String): List<AttendanceSession>? = try {
+        // 演示导演：上课中面板 / 学生录音卡需要「该课今天的 OPEN 签到会话」
+        if (DemoOverride.enabled) {
+            DemoOverride.liveAttendance?.takeIf { it.courseId == courseId }?.let { return listOf(it) }
+        }
         val data = getJson(queryUrl("$BASE_URL/api/attendance", "courseId", courseId)).asDataOrThrow()
         (data as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseAttendanceSession) }
     } catch (e: CancellationException) { throw e }
     catch (_: Exception) { null }
 
     suspend fun getAttendance(id: String): AttendanceSession? = try {
+        // 演示导演：教师控制台恢复上课中面板
+        if (DemoOverride.enabled) DemoOverride.liveAttendance?.takeIf { it.id == id }?.let { return it }
         val data = getJson("$BASE_URL/api/attendance/${pathSegment(id)}").asDataOrThrow()
         val o = data as? JsonObject ?: return null
         // 后端该接口现在是 {session:{...}, stats:{...}} 包一层；兼容旧的扁平 session 对象
@@ -1785,6 +1792,8 @@ object KewuApi {
     catch (_: Exception) { null }
 
     suspend fun getMyAttendance(id: String, studentId: String): AttendanceRecord? = try {
+        // 演示导演：学生「已签到」→ 首页出现课堂录音卡 / 雷达
+        if (DemoOverride.enabled) DemoOverride.liveMyAttendance?.let { return it }
         val data = getJson(queryUrl("$BASE_URL/api/attendance/${pathSegment(id)}/my", "studentId", studentId)).asDataOrThrow()
         (data as? JsonObject)?.let(::parseAttendanceRecord)
     } catch (e: CancellationException) { throw e }
@@ -2193,6 +2202,11 @@ object KewuApi {
 
     /** 查某门课当前是否在上课（没开过课返回 state=OFF，不会 404）。失败返回 null。 */
     suspend fun getClassState(courseId: String): ClassState? = try {
+        // 演示导演：教师控制台「上课中」/ 学生录音卡据此判定 ON
+        if (DemoOverride.enabled && DemoOverride.liveClassId == courseId) {
+            return ClassState(courseId, DemoOverride.courses?.firstOrNull { it.id == courseId }?.name ?: "计算机科学导论",
+                "ON", "2026-12-10 08:00:00", null)
+        }
         val el = getJson(queryUrl("$BASE_URL/api/teacher/class-state", "courseId", courseId))
         val o = el.asDataOrThrow() as? JsonObject
             ?: throw ApiException("服务器响应异常，请稍后重试")
@@ -2312,6 +2326,8 @@ object KewuApi {
      * `stage`（阶段文字）/ `progress`（0–100）是新后端字段，老后端没有时为 null，由界面按 transcriptStatus 估算。
      */
     suspend fun getClassNoteProgress(courseId: String): List<ClassNoteProgress>? = try {
+        // 演示导演：下课后首页「课堂纪要生成进度」卡（M2-01）
+        if (DemoOverride.enabled) DemoOverride.classNoteProgress?.let { return it }
         val el = getJson("$BASE_URL/api/courses/${pathSegment(courseId)}/class-recordings")
         el.dataArrayOrEmpty("data").mapNotNull { it as? JsonObject }.map { o ->
             ClassNoteProgress(

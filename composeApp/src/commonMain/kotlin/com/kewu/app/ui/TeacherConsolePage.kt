@@ -213,6 +213,28 @@ fun TeacherConsolePage(
     }
     LaunchedEffect(Unit) { reload() }
 
+    // ── 演示导演（M2-01）：结束课程 → 录音收口上传 → 上课面板消失 → 首页纪要进度卡 ──
+    // 演示模式不触碰真实签到/下课 API，直接驱动本地状态 + 切换伪造数据集。
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.actions.collect { act ->
+            // seed 后主动重拉控制台，让伪造的「上课中」面板立即出现（reload 首帧早于 seed）
+            if (act.name == "reload_console") { reload(); return@collect }
+            if (act.name == "end_class" || act.name == "下课" || act.name == "结束课程") {
+                if (!com.kewu.app.DemoOverride.enabled) return@collect
+                snackbar.toast("下课铃 · 全班录音正在上传收口…")
+                kotlinx.coroutines.delay(1600)
+                // 切到「纪要生成进度」数据集：会清掉 liveClassId/liveAttendance，上课面板随之移出
+                com.kewu.app.DemoData.apply("note_progress")
+                kvSet("teacher_active_session", "")
+                com.kewu.app.DemoBus.syncRepos()
+                activeSession = null
+                ClassNoteWatchKick()
+                kotlinx.coroutines.delay(700)
+                snackbar.toast("全班 47 份录音已上传 · 课堂纪要生成中")
+            }
+        }
+    }
+
     // 通知中心：铃铛未读数 + 弹窗显隐（首页系统通知，与助教 AI 红点无关）
     var showNotif by remember { mutableStateOf(false) }
     var notifUnread by remember { mutableStateOf(0) }

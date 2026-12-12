@@ -115,6 +115,16 @@ fun ClassNoteDetailScreen(
 
     LaunchedEffect(courseId) { reload() }
 
+    // ── 演示导演：M2-02 纪要详情 →「问小悟 · 本节复习」覆盖层 ──
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.actions.collect { act ->
+            when (act.name) {
+                "open_note_tutor", "note_tutor", "问小悟" -> showTutor = true
+                "close_note_tutor" -> showTutor = false
+            }
+        }
+    }
+
     // 当天全部课堂会话（最新在前）
     val daySessions = remember(recordings, date) {
         recordings.orEmpty().filter { it.date == date }.sortedByDescending { it.decidedAt }

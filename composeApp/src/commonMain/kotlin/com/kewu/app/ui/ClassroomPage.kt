@@ -583,6 +583,20 @@ fun ClassroomPage(onGoToTab: (Int) -> Unit, onNavHide: (Boolean) -> Unit) {
     var classNoteTarget by remember { mutableStateOf<ClassNoteTarget?>(null) }
     LockTabSwipe(drill != ClassroomDrill.NONE)
 
+    // ── 演示导演：open 指令打开纪要详情（M2-02 学生从纪要进入问小悟） ──
+    LaunchedEffect(Unit) {
+        com.kewu.app.DemoBus.openReq.collect { target ->
+            when (target) {
+                "class_note", "note_detail", "纪要" -> {
+                    val demoRec = com.kewu.app.DemoOverride.classRecordings?.firstOrNull()
+                    val cid = demoRec?.courseId ?: com.kewu.app.DemoOverride.liveClassId ?: "demo-cs-intro"
+                    classNoteTarget = ClassNoteTarget(cid, demoRec?.date ?: "2026-12-10")
+                    drill = ClassroomDrill.CLASS_NOTE
+                }
+            }
+        }
+    }
+
     // 通知中心：铃铛未读数 + 弹窗显隐（首页右上角系统通知，与助教 AI 红点无关）
     var showNotif by remember { mutableStateOf(false) }
     var notifUnread by remember { mutableStateOf(0) }
@@ -793,7 +807,9 @@ fun ClassroomPage(onGoToTab: (Int) -> Unit, onNavHide: (Boolean) -> Unit) {
                         // 2026-10-26：课堂录音中 → 课程卡区域换成「课堂录音雷达」（同堂正在录音的设备分布在圆心四周）。
                         // 切换只用 slide（placement 位移）+ 不裁剪的尺寸过渡：玻璃采样者祖先不加 alpha / clip 层。
                         val recSt by RecordingManager.status.collectAsState()
-                        val recSid = if (recSt is RecordingStatus.Recording) RecordingManager.currentSessionId() else null
+                        // 演示导演：M2-05 学生雷达——真实录音需麦克风，演示模式用伪造会话直接展示雷达
+                        val demoRadar = if (com.kewu.app.DemoOverride.enabled) com.kewu.app.DemoOverride.studentRadarSession else null
+                        val recSid = demoRadar ?: (if (recSt is RecordingStatus.Recording) RecordingManager.currentSessionId() else null)
                         AnimatedContent(
                             targetState = recSid,
                             transitionSpec = {

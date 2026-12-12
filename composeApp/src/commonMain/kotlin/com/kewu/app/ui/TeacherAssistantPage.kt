@@ -481,6 +481,21 @@ fun TeacherAssistantPage(onNavHide: (Boolean) -> Unit = {}) {
         // 演示模式下不走网络，直接从伪造的课堂纪要构造回答并逐字 emit，保证流式气泡稳定出现。
         if (com.kewu.app.DemoOverride.enabled) {
             val rec = com.kewu.app.DemoOverride.classRecordings?.firstOrNull()
+            // M2-03：AI「办事」——一句「帮我发个作业」，真的把作业发到学生端任务列表。
+            if (q.contains("发个作业") || q.contains("发作业") || q.contains("发布作业") || q.contains("布置作业")) {
+                com.kewu.app.DemoData.apply("ai_publish")
+                com.kewu.app.DemoBus.syncRepos()
+                val title = com.kewu.app.DemoOverride.publishedByAi ?: "数组与字符串章节练习"
+                val done = buildString {
+                    append("好的，已经帮你把《").append(title).append("》发布到「计算机科学与技术5班」啦。\n")
+                    append("· 依据本节课纪要自动生成，重点覆盖数组下标与字符串结尾符两个知识点；\n")
+                    append("· 截止 12 月 14 日 23:59，满分 100 分；\n")
+                    append("· 已推送到 48 位同学的任务列表，学生端现在就能看到这条新作业。")
+                }
+                for (ch in done) { emit(ch.toString()); kotlinx.coroutines.delay(24L) }
+                snackbar.toast("作业已发布 · 学生端任务列表已同步")
+                return done.lines().filter { it.isNotBlank() }.map { TaBlock.Text(it.trim(), emphasis = true) }
+            }
             val text = if (q.contains("本节") || q.contains("这节课") || q.contains("课堂") ||
                 q.contains("纪要") || q.contains("讲") || q.contains("录音")) {
                 buildString {

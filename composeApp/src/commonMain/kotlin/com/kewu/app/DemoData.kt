@@ -30,6 +30,17 @@ object DemoOverride {
     var classContacts: List<StudentContact>? = null
     var classStudents: List<ClassStudent>? = null
 
+    /** 演示中的「正在上课」课程 / 签到会话：学生录音卡和教师上课面板都据此出现。 */
+    var liveClassId: String? = null
+    var liveAttendance: AttendanceSession? = null
+    var liveMyAttendance: AttendanceRecord? = null
+    /** 下课后首页「课堂纪要」生成进度卡。 */
+    var classNoteProgress: List<ClassNoteProgress>? = null
+    /** 已由 AI 代发的作业标题（M2-03 展示办完事的结果）。 */
+    var publishedByAi: String? = null
+    /** 学生首页强制显示「课堂录音雷达」的会话 id（真实录音需麦克风，演示模式直接展示）。 */
+    var studentRadarSession: String? = null
+
     fun clear() {
         enabled = false
         courses = null
@@ -46,6 +57,12 @@ object DemoOverride {
         recordingDevices = null
         classContacts = null
         classStudents = null
+        liveClassId = null
+        liveAttendance = null
+        liveMyAttendance = null
+        classNoteProgress = null
+        publishedByAi = null
+        studentRadarSession = null
     }
 }
 
@@ -66,9 +83,20 @@ object DemoData {
         return "2026055$n"
     }
 
+    /** 演示课堂会话 id：日期用「今天」，保证首页进度卡 date 落在 recent 过滤窗口内。 */
+    private fun demoSessionId(): String = "demo-cs-intro-" + todayCn().replace("-", "")
+    private fun demoToday(): String = todayCn()
+
     /** 指令 seed 入口。 */
     fun apply(name: String) {
         DemoOverride.enabled = true
+        // 每次 seed 先清掉场景级瞬态字段，避免上一幕状态串到下一幕
+        DemoOverride.liveClassId = null
+        DemoOverride.liveAttendance = null
+        DemoOverride.liveMyAttendance = null
+        DemoOverride.classNoteProgress = null
+        DemoOverride.publishedByAi = null
+        DemoOverride.studentRadarSession = null
         when (name.lowercase()) {
             "class40", "class", "班" -> seedClass(48)
             "grading", "批阅" -> seedGrading()
@@ -76,6 +104,13 @@ object DemoData {
             "recording", "录音" -> seedRecording()
             "recording_live", "转写中" -> seedRecordingTranscribing()
             "recording_radar", "雷达" -> seedRecordingRadar()
+            // M2 纠正后的场景数据集
+            "live_class", "上课中", "结束课程" -> seedLiveClass()       // M2-01 教师上课中 → 结束课程
+            "note_progress", "纪要进度", "纪要生成进度" -> seedNoteProgress() // M2-01 下课后纪要生成进度
+            "note_ready", "纪要就绪" -> seedNoteReady()                 // M2-02 学生纪要已生成
+            "ai_publish", "发作业", "办事" -> seedAiPublish()           // M2-03 AI 代发作业
+            "student_radar", "学生雷达" -> seedStudentRadar()          // M2-05 学生端课堂录音雷达
+            "teacher_focus", "专注标签", "教师标签" -> seedRecordingRadar() // M2-05 教师端专注标签
             "clear", "清空" -> DemoOverride.clear()
             else -> seedClass(48) // 默认造一个大班级
         }
@@ -208,7 +243,7 @@ object DemoData {
     /** 造录音场景：48 人专注状态——认真 40、开小差 5、聊天 3，标签逐个浮现。 */
     private fun seedRecording() {
         seedClass(48)
-        val sessionId = "demo-cs-intro-20261210"
+        val sessionId = demoSessionId()
         DemoOverride.classRecordings = listOf(
             ClassRecordingInfo(
                 sessionId = sessionId, courseId = "demo-cs-intro",
@@ -250,7 +285,7 @@ object DemoData {
      */
     private fun seedRecordingTranscribing() {
         seedClass(48)
-        val sessionId = "demo-cs-intro-20261210"
+        val sessionId = demoSessionId()
         DemoOverride.classRecordings = listOf(
             ClassRecordingInfo(
                 sessionId = sessionId, courseId = "demo-cs-intro",
@@ -310,7 +345,7 @@ object DemoData {
         }
         DemoOverride.classRecordings = listOf(
             ClassRecordingInfo(
-                sessionId = "demo-cs-intro-20261210", courseId = "demo-cs-intro",
+                sessionId = demoSessionId(), courseId = "demo-cs-intro",
                 primaryRecordingId = "demo-rec-primary", primaryUrl = "",
                 strategy = "teacher_preferred", candidateCount = 47, endReason = "BELL",
                 decidedAt = "2026-12-10 09:40:12",
@@ -319,5 +354,145 @@ object DemoData {
                 transcript = "今天我们讲数组和字符串……", summary = "本节讲解数组下标与字符串结尾符。",
             ),
         )
+    }
+
+    // ── M2 纠正后的场景数据集 ──────────────────────────────────────────
+
+    /** 统一的演示「今天」上课会话（OPEN），学生已签到。 */
+    private fun liveSession(): AttendanceSession = AttendanceSession(
+        id = "demo-live-session", courseId = "demo-cs-intro",
+        title = "计算机科学导论 · 随堂练习", mode = "QR", state = "OPEN",
+        publisher = "黎伯刚", createdAt = "${demoToday()} 08:00:00", expireAt = "${demoToday()} 09:40:00",
+        lateAfterSeconds = 600, quiz = null,
+    )
+
+    private fun liveMyRecord(): AttendanceRecord = AttendanceRecord(
+        id = "demo-live-att-me", sessionId = "demo-live-session",
+        studentId = "demo-uid-0", studentName = "刘汝超",
+        checkedInAt = "${demoToday()} 08:03:21", status = "NORMAL", method = "QR", answer = null,
+        secondsAfterStart = 201, distanceMeters = null, deviceId = null,
+        riskScore = 0, riskReasons = emptyList(),
+    )
+
+    /**
+     * M2-01 上半：教师端「上课中」面板。
+     * 造一门 state=ON 的今日课程 + 一个 OPEN 签到会话，教师控制台据此显示上课中卡片。
+     */
+    private fun seedLiveClass() {
+        seedClass(48)
+        DemoOverride.liveClassId = "demo-cs-intro"
+        DemoOverride.liveAttendance = liveSession()
+        DemoOverride.liveMyAttendance = liveMyRecord()
+        DemoOverride.classNoteProgress = null
+        // 教师控制台今日课程置为 ON，触发「上课中」面板
+        DemoOverride.teacherConsole = DemoOverride.teacherConsole?.copy(
+            todayCourses = listOf(
+                TeacherTodayCourse(
+                    courseId = "demo-cs-intro", courseName = "计算机科学导论",
+                    classId = "demo-class-1", className = "计算机科学与技术5班",
+                    studentCount = 48, state = "ON",
+                    startedAt = "2026-12-10 08:00", todayCheckRate = 0.94,
+                ),
+            ),
+            pendingReview = 1, hasPending = true, todayCheckRate = 0.94,
+            todaySessionCount = 1, checkedToday = 45, expectedToday = 48,
+        )
+        // 48 台录音设备 → 上课面板「已收到 N 份录音」
+        DemoOverride.recordingDevices = NAMES.take(47).mapIndexed { i, n ->
+            RecordingDevice("demo-dev-$i", "mic", "recording", 80 + (i * 7 % 20), n,
+                if (i == 0) "teacher" else "student", 100 + (i * 13 % 900))
+        }
+    }
+
+    /**
+     * M2-01 下半：下课融合后首页「课堂纪要生成进度」（转写中 2/5）。
+     * 清掉上课状态（上课中面板消失），造一条进行中的纪要进度。
+     */
+    private fun seedNoteProgress() {
+        seedClass(48)
+        DemoOverride.liveClassId = null
+        DemoOverride.liveAttendance = null
+        DemoOverride.liveMyAttendance = null
+        DemoOverride.classNoteProgress = listOf(
+            ClassNoteProgress(
+                courseId = "demo-cs-intro", sessionId = demoSessionId(),
+                status = "TRANSCRIBING", stage = "转写中 2/5", progress = 0.42f,
+            ),
+        )
+        DemoOverride.classRecordings = listOf(
+            ClassRecordingInfo(
+                sessionId = demoSessionId(), courseId = "demo-cs-intro",
+                primaryRecordingId = "demo-rec-primary", primaryUrl = "",
+                strategy = "teacher_preferred", candidateCount = 47, endReason = "BELL",
+                decidedAt = "2026-12-10 09:40:12",
+                transcriptStatus = "TRANSCRIBING", stage = "转写中 2/5", progress = 42,
+                durationSec = 5900, teacherId = "demo-teacher", teacherName = "黎伯刚",
+                transcript = "", summary = "",
+            ),
+        )
+    }
+
+    /**
+     * M2-02：学生端「课堂纪要已生成」→ 点「问小悟 · 本节复习」。
+     * 造一份 DONE 且带完整 summary/transcript 的纪要（纪要详情页才有问小悟入口）。
+     */
+    private fun seedNoteReady() {
+        seedClass(48)
+        DemoOverride.liveClassId = null
+        DemoOverride.liveAttendance = null
+        DemoOverride.classNoteProgress = listOf(
+            ClassNoteProgress(
+                courseId = "demo-cs-intro", sessionId = demoSessionId(),
+                status = "DONE", stage = "已生成", progress = 1f,
+            ),
+        )
+        DemoOverride.classRecordings = listOf(
+            ClassRecordingInfo(
+                sessionId = demoSessionId(), courseId = "demo-cs-intro",
+                primaryRecordingId = "demo-rec-primary", primaryUrl = "",
+                strategy = "teacher_preferred", candidateCount = 47, endReason = "BELL",
+                decidedAt = "2026-12-10 09:40:12",
+                transcriptStatus = "DONE", stage = "完成", progress = 100,
+                durationSec = 5900, teacherId = "demo-teacher", teacherName = "黎伯刚",
+                transcript = "同学们好，今天我们讲数组和字符串。数组下标从 0 开始，长度定义后不可变……" +
+                    "C 语言字符串以反斜杠零作为结尾符，这是本章最容易考的知识点。我们来看一道例题……",
+                summary = "本节讲解数组下标从 0 开始、长度不可变，以及 C 语言字符串以 '\\0' 结尾。字符串结尾符是全班易错点，建议课后重点复习。",
+            ),
+        )
+    }
+
+    /**
+     * M2-03：教师端小悟「办事」——一句话发作业。
+     * 造一份刚发布的作业，publishedByAi 标记「AI 代发」，学生端任务列表随即可见。
+     */
+    private fun seedAiPublish() {
+        seedClass(48)
+        val courseId = "demo-cs-intro"
+        val aId = "demo-ai-publish"
+        val a = AssignmentInfo(
+            id = aId, courseId = courseId, title = "数组与字符串章节练习",
+            description = "小悟根据本节课堂纪要自动生成：数组下标、字符串结尾符专项练习",
+            deadline = "2026-12-14 23:59", totalScore = 100,
+            knowledgePoints = listOf("数组基础", "字符串处理"),
+            publisher = "小悟 AI（代黎伯刚老师发布）", createdAt = "2026-12-10 09:45",
+        )
+        DemoOverride.assignmentsById[aId] = a
+        DemoOverride.assignments = listOf(a) + DemoOverride.assignments.orEmpty().filter { it.id != aId }
+        DemoOverride.publishedByAi = a.title
+    }
+
+    /**
+     * M2-05 上半：学生端课堂录音雷达——圆心是自己，周围 47 台同学设备光点。
+     */
+    private fun seedStudentRadar() {
+        seedClass(48)
+        DemoOverride.liveClassId = "demo-cs-intro"
+        DemoOverride.liveAttendance = liveSession()
+        DemoOverride.liveMyAttendance = liveMyRecord()
+        DemoOverride.studentRadarSession = demoSessionId()
+        DemoOverride.recordingDevices = NAMES.take(47).mapIndexed { i, n ->
+            RecordingDevice("demo-dev-$i", if (i == 46) "screen" else "mic", "recording",
+                80 + (i * 7 % 20), n, if (i == 0) "teacher" else "student", 120 + (i * 13 % 600))
+        }
     }
 }
