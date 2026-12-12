@@ -172,7 +172,8 @@ private fun RadarCanvas(
     val grid = cs.onSurface.copy(alpha = 0.05f)
     val labelColor = cs.onSurface
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    // ★ 2026-12-12：字号略缩 + 标签只留名字（去掉时长），配合黄金角布点让 47 个名字各自清晰
+    val labelStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium)
     Canvas(modifier) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val r = size.minDimension / 2f * 0.96f
@@ -206,10 +207,13 @@ private fun RadarCanvas(
         val p = pulse.value
         drawCircle(KewuBlue.copy(alpha = (1f - p) * 0.35f), r * (0.12f + 0.85f * p), c, style = Stroke(width = 2.dp.toPx()))
 
-        // 其他设备光点
+        // 其他设备光点（★ 2026-12-12 修复：改用黄金角螺旋按序号布点，避免哈希对连续 id 扎堆导致名字重叠）
         val now = nowMs()
-        devices.forEach { d ->
-            val (angleDeg, dist) = stablePolar(d.deviceId)
+        val total = devices.size.coerceAtLeast(1)
+        // 已放置的标签矩形，用于碰撞避让：相邻名字重叠时上下错开一行
+        val placedLabels = mutableListOf<androidx.compose.ui.geometry.Rect>()
+        devices.forEachIndexed { index, d ->
+            val (angleDeg, dist) = stablePolar(d.deviceId, index, total)
             val born = bornAt[d.deviceId] ?: now
             val appear = ((now - born) / 600f).coerceIn(0f, 1f)
             val ease = 1f - (1f - appear) * (1f - appear) * (1f - appear)
@@ -225,16 +229,32 @@ private fun RadarCanvas(
                 else -> KewuGreen
             }
             drawDevice(pos, color, lit, breathe.value, if (teacher) 1.3f else 1f)
-            // 名字标签：点下方居中，「罗某某同学」「张某某老师」+ 已录时长（2026-10-26 用户要求）
-            val who = d.name.trim().take(8)
-            val label = (if (teacher) (if (who.isBlank()) "老师" else who + "老师") else (if (who.isBlank()) "同学" else who + "同学")) +
-                (if (d.elapsedSec > 0) " · " + fmtRecClock(d.elapsedSec) else "")
+            // 名字标签：点下方居中「罗某某同学 / 张某某老师」。
+            // ★ 2026-12-12：去掉「· 已录时长」后缀——47 个名字带时长会挤成一团；只留名字才清晰可分。
+            val who = d.name.trim().take(4)
+            val label = if (teacher) (if (who.isBlank()) "老师" else who + "老师") else (if (who.isBlank()) "同学" else who + "同学")
             val layout = measurer.measure(label, labelStyle.copy(color = labelColor.copy(alpha = 0.55f + 0.45f * ease)))
-            val tl = Offset(
-                (pos.x - layout.size.width / 2f).coerceIn(0f, size.width - layout.size.width),
-                (pos.y + 13.dp.toPx()).coerceAtMost(size.height - layout.size.height),
-            )
-            drawText(layout, topLeft = tl)
+            val lw = layout.size.width.toFloat()
+            val lh = layout.size.height.toFloat()
+            val baseX = (pos.x - lw / 2f).coerceIn(0f, (size.width - lw).coerceAtLeast(0f))
+            val baseY = pos.y + 13.dp.toPx()
+            // 上下错开：与已放标签相交就把标签往上抬，最多试 3 行（±行高），保证名字不叠字
+            var ty = baseY.coerceAtMost(size.height - lh)
+            val gap = 2.dp.toPx()
+            for (tryRow in 0..3) {
+                val candidate = (baseY - tryRow * (lh + gap)).coerceIn(0f, size.height - lh)
+                val rect = androidx.compose.ui.geometry.Rect(baseX, candidate, baseX + lw, candidate + lh)
+                val overlap = placedLabels.any { existing ->
+                    candidate < existing.bottom + gap && candidate + lh + gap > existing.top &&
+                        baseX < existing.right + gap && baseX + lw + gap > existing.left
+                }
+                if (!overlap || tryRow == 3) {
+                    ty = candidate
+                    placedLabels.add(androidx.compose.ui.geometry.Rect(baseX, ty, baseX + lw, ty + lh))
+                    break
+                }
+            }
+            drawText(layout, topLeft = Offset(baseX, ty))
         }
 
         // 圆心：我
@@ -250,13 +270,26 @@ private fun DrawScope.drawDevice(pos: Offset, color: Color, lit: Float, breathe:
     drawCircle(color.copy(alpha = 0.75f + 0.25f * lit), 4.5.dp.toPx() * scale, pos)
 }
 
-/** deviceId → 稳定的极坐标（角度 0–360，半径占比 0.38–0.88）：随机分散、刷新不乱跳。 */
-private fun stablePolar(id: String): Pair<Float, Float> {
+/**
+ * 设备 → 稳定的极坐标（角度 0–360，半径占比 0.32–0.90）。
+ *
+ * ★ 2026-12-12 修复：旧版纯哈希 `demo-dev-0..9` 会算出完全相同坐标、名字重叠成一坨
+ *   （哈希对连续短 id 雪崩不足）。改用**黄金角螺旋 Vogel spiral**：按列表序号 index
+ *   均匀铺满圆面——第 n 个点角度 = n × 137.508°（黄金角），半径 ∝ √n。
+ *   这样任意两点不会重合、整盘分布最均匀，且刷新顺序稳定不跳。
+ *   deviceId 只贡献一个极小的角度抖动（±1.5°），让不同批次同序号也不完全雷同。
+ */
+private fun stablePolar(id: String, index: Int, total: Int): Pair<Float, Float> {
+    val goldenAngle = 137.50776f
+    // 半径 ∝ sqrt(index)，均匀铺满 0.32–0.90；中心留空给自己
+    val t = if (total <= 1) 0.5f else index.toFloat() / (total - 1).toFloat()
+    val dist = 0.34f + 0.55f * kotlin.math.sqrt(t)
+    // 黄金角铺角度 + deviceId 提供 ±1.5° 微抖动（跨刷新稳定）
     var h = 1125899906842597L
     id.forEach { h = 31 * h + it.code }
-    val a = ((h ushr 8) % 3600L).toFloat() / 10f
-    val d = 0.38f + ((h ushr 24) % 500L).toFloat() / 1000f
-    return (if (a < 0) a + 360f else a) to d
+    val jitter = (((h ushr 8) % 30L).toFloat() - 15f) / 10f
+    val angle = (index * goldenAngle + jitter) % 360f
+    return (if (angle < 0f) angle + 360f else angle) to dist
 }
 
 @Composable

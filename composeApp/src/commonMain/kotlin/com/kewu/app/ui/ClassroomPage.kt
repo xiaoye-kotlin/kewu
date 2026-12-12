@@ -1634,8 +1634,12 @@ private fun CheckInCardIfActive(backdrop: LayerBackdrop, onOpen: (AttendanceSess
                 openNow?.let { s ->
                     if (s.id != lastNotified) {
                         lastNotified = s.id
-                        haptic(HapticKind.Medium)
-                        snackbar.toast("老师已开始签到，点首页签到卡扫码")
+                        // ★ 演示导演 M2-05 学生雷达：该 toast 会压在雷达中部挡住名字，演示模式不弹
+                        val demoRadar = com.kewu.app.DemoOverride.enabled && com.kewu.app.DemoOverride.studentRadarSession != null
+                        if (!demoRadar) {
+                            haptic(HapticKind.Medium)
+                            snackbar.toast("老师已开始签到，点首页签到卡扫码")
+                        }
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
